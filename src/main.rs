@@ -57,5 +57,5 @@ fn run_day(day: u32, input: &[String]) {
             exit(2);
         }
     };
-    println!("{}", result.display())
+    println!("{}", result)
 }
