@@ -72,23 +72,16 @@ pub fn run(input: &String) -> DayResult {
     let part_two = part_two(input);
 
     DayResult {
-        part1: part_one.to_string(),
-        part2: part_two.to_string(),
+        part1: part_one,
+        part2: part_two,
     }
 }
 
-fn part_one(input: &String) -> u32 {
-    let mut current_waypoint = Waypoint::Red;
-    let mut distance = 0;
-    for c in input.chars() {
-        let destination = Waypoint::try_from(c).unwrap();
-        distance += current_waypoint.distance_to(&destination);
-        current_waypoint = destination;
-    }
-    distance
+fn part_one(input: &String) -> String {
+    distance(&input.chars().map(Waypoint::try_from).map(Result::unwrap).collect::<Vec<Waypoint>>()).to_string()
 }
 
-fn part_two(input: &String) -> u32 {
+fn part_two(input: &String) -> String {
     let mut sorted: Vec<Waypoint> = input.chars().map(Waypoint::try_from).map(Result::unwrap).collect();
     sorted.sort_by(|a, b| {
         if let Waypoint::Red = a {
@@ -99,7 +92,17 @@ fn part_two(input: &String) -> u32 {
         b.index().cmp(&a.index())
     });
 
-    part_one(&sorted.iter().map(Waypoint::code).collect::<String>())
+    distance(&sorted).to_string()
+}
+
+fn distance(input: &Vec<Waypoint>) -> u32 {
+    let mut current_waypoint = &Waypoint::Red;
+    let mut distance = 0;
+    for destination in input {
+        distance += current_waypoint.distance_to(&destination);
+        current_waypoint = destination;
+    }
+    distance
 }
 
 #[cfg(test)]
