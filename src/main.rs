@@ -1,0 +1,56 @@
+use std::fs::File;
+use std::io::BufRead;
+use std::path::Path;
+use std::process::exit;
+use std::{env, io};
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() != 3 {
+        print_usage_and_exit(&args[0]);
+    }
+
+    let day = match args[1].parse::<u32>() {
+        Ok(d)   => d,
+        Err(_) => print_usage_and_exit(&args[0]),
+    };
+
+    let input_path = Path::new(&args[2]);
+    let input_file = match File::open(input_path) {
+        Ok(file) => file,
+        Err(err) => {
+            eprintln!("Could not open file '{}': {err}", input_path.display());
+            exit(1);
+        }
+    };
+
+    let input = match read_lines(input_file) {
+        Ok(lines) => lines,
+        Err(err) => {
+            eprintln!("Failed reading '{}': {err}", input_path.display());
+            exit(1);
+        }
+    };
+
+    println!("Advent of Code 2026. Day {day}");
+    run_day(day, &input);
+}
+
+fn read_lines(input_file: File) -> io::Result<Vec<String>> {
+    io::BufReader::new(input_file).lines().collect()
+}
+
+fn print_usage_and_exit(program_name: &str) -> ! {
+    eprintln!("Usage: {program_name} <day> <input_file>");
+    exit(1);
+}
+
+fn run_day(day: u32, input: &[String]) {
+    match day {
+        _ => {
+            eprintln!("Day {day} not implemented");
+            exit(2);
+        }
+    }
+}
