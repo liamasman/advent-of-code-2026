@@ -37,7 +37,15 @@ fn main() {
     };
 
     println!("Advent of Code 2026. Day {day}");
-    run_day(day, &input);
+    time_execution(|| run_day(day, &input));
+}
+
+fn time_execution(task: impl FnOnce()) {
+    use std::time::Instant;
+    let start = Instant::now();
+    task();
+    let elapsed = start.elapsed();
+    println!("Execution time: {} microseconds", elapsed.as_micros())
 }
 
 fn read_lines(input_file: File) -> io::Result<Vec<String>> {
