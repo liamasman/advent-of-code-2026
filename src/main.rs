@@ -52,6 +52,7 @@ fn print_usage_and_exit(program_name: &str) -> ! {
 fn run_day(day: u32, input: &[String]) {
     let result = match day {
         1 => days::day1::run(input),
+        2 => days::day2::run(&input[0]),
         _ => {
             eprintln!("Day {day} not implemented");
             exit(2);
