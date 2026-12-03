@@ -4,6 +4,9 @@ use std::path::Path;
 use std::process::exit;
 use std::{env, io};
 
+mod days;
+mod domain;
+
 fn main() {
     let args: Vec<String> = env::args().collect();
 
@@ -47,10 +50,12 @@ fn print_usage_and_exit(program_name: &str) -> ! {
 }
 
 fn run_day(day: u32, input: &[String]) {
-    match day {
+    let result = match day {
+        1 => days::day1::run(input),
         _ => {
             eprintln!("Day {day} not implemented");
             exit(2);
         }
-    }
+    };
+    println!("{}", result.display())
 }
