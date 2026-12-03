@@ -1,3 +1,4 @@
+use std::cmp::{Ordering};
 use crate::domain::day_result::DayResult;
 
 enum Waypoint {
@@ -67,7 +68,16 @@ impl From<Waypoint> for char {
 }
 
 pub fn run(input: &String) -> DayResult {
+    let part_one = part_one(input);
+    let part_two = part_two(input);
 
+    DayResult {
+        part1: part_one.to_string(),
+        part2: part_two.to_string(),
+    }
+}
+
+fn part_one(input: &String) -> u32 {
     let mut current_waypoint = Waypoint::Red;
     let mut distance = 0;
     for c in input.chars() {
@@ -75,11 +85,21 @@ pub fn run(input: &String) -> DayResult {
         distance += current_waypoint.distance_to(&destination);
         current_waypoint = destination;
     }
+    distance
+}
 
-    DayResult {
-        part1: distance.to_string(),
-        part2: String::from(""),
-    }
+fn part_two(input: &String) -> u32 {
+    let mut sorted: Vec<Waypoint> = input.chars().map(Waypoint::try_from).map(Result::unwrap).collect();
+    sorted.sort_by(|a, b| {
+        if let Waypoint::Red = a {
+            return Ordering::Less;
+        } else if let Waypoint::Red = b {
+            return Ordering::Greater
+        }
+        b.index().cmp(&a.index())
+    });
+
+    part_one(&sorted.iter().map(Waypoint::code).collect::<String>())
 }
 
 #[cfg(test)]
@@ -92,5 +112,13 @@ mod tests {
         assert_eq!("11", run(&String::from("roygbv")).part1);
         assert_eq!("30", run(&String::from("vbgyor")).part1);
         assert_eq!("35", run(&String::from("vvvvvv")).part1);
+    }
+
+    #[test]
+    fn given_cases_part_two() {
+        assert_eq!("32", run(&String::from("rybryb")).part2);
+        assert_eq!("33", run(&String::from("vrvbvg")).part2);
+        assert_eq!("55", run(&String::from("groovyyoyo")).part2);
+        assert_eq!("103", run(&String::from("roygbvroygbvroygbv")).part2);
     }
 }
