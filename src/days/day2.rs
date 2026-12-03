@@ -1,7 +1,8 @@
-use std::cmp::{Ordering};
 use crate::domain::day_result::DayResult;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Waypoint {
+
     Red,
     Orange,
     Yellow,
@@ -11,7 +12,17 @@ enum Waypoint {
 }
 
 impl Waypoint {
-    pub const fn code(&self) -> char {
+    const ALL: [Self; 6] = [
+        Self::Red,
+        Self::Orange,
+        Self::Yellow,
+        Self::Green,
+        Self::Blue,
+        Self::Violet
+    ];
+    const COUNT: u32 = Self::ALL.len() as u32;
+
+    pub const fn code(self) -> char {
         match self {
             Waypoint::Red => 'r',
             Waypoint::Orange => 'o',
@@ -22,18 +33,18 @@ impl Waypoint {
         }
     }
 
-    pub const fn distance_to(&self, other: &Waypoint) -> u32 {
-        let index_self = self.index();
-        let index_other = other.index();
+    pub const fn distance_to(self, other: Waypoint) -> u32 {
+        let from = self.index();
+        let to = other.index();
 
-        if index_self < index_other {
-            return index_other - index_self
+        if from < to {
+            to - from
+        } else {
+            Self::COUNT - from + to
         }
-
-        6 - index_self + index_other
     }
 
-    const fn index(&self) -> u32 {
+    const fn index(self) -> u32 {
         match self {
             Waypoint::Red => 0,
             Waypoint::Orange => 1,
@@ -62,44 +73,46 @@ impl TryFrom<char> for Waypoint {
 }
 
 impl From<Waypoint> for char {
-    fn from(color: Waypoint) -> char {
-        color.code()
+    fn from(waypoint: Waypoint) -> char {
+        waypoint.code()
     }
 }
 
-pub fn run(input: &String) -> DayResult {
-    let part_one = part_one(input);
-    let part_two = part_two(input);
-
+pub fn run(input: &str) -> DayResult {
     DayResult {
-        part1: part_one,
-        part2: part_two,
+        part1: part_one(input),
+        part2: part_two(input),
     }
 }
 
-fn part_one(input: &String) -> String {
-    distance(&input.chars().map(Waypoint::try_from).map(Result::unwrap).collect::<Vec<Waypoint>>()).to_string()
+fn part_one(input: &str) -> String {
+    let waypoints = parse_waypoints(input);
+    distance(&waypoints).to_string()
 }
 
-fn part_two(input: &String) -> String {
-    let mut sorted: Vec<Waypoint> = input.chars().map(Waypoint::try_from).map(Result::unwrap).collect();
-    sorted.sort_by(|a, b| {
-        if let Waypoint::Red = a {
-            return Ordering::Less;
-        } else if let Waypoint::Red = b {
-            return Ordering::Greater
-        }
-        b.index().cmp(&a.index())
+fn part_two(input: &str) -> String {
+    let mut waypoints: Vec<Waypoint> = parse_waypoints(input);
+    waypoints.sort_by_key(|&w| match w {
+        Waypoint::Red => (0, std::cmp::Reverse(0)),
+        other => (1, std::cmp::Reverse(other.index())),
     });
 
-    distance(&sorted).to_string()
+    distance(&waypoints).to_string()
 }
 
-fn distance(input: &Vec<Waypoint>) -> u32 {
-    let mut current_waypoint = &Waypoint::Red;
+fn parse_waypoints(input: &str) -> Vec<Waypoint> {
+    input
+        .chars()
+        .map(Waypoint::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_else(|bad_char| panic!("Unexpected waypoint character '{bad_char}"))
+}
+
+fn distance(input: &[Waypoint]) -> u32 {
+    let mut current_waypoint = Waypoint::Red;
     let mut distance = 0;
-    for destination in input {
-        distance += current_waypoint.distance_to(&destination);
+    for &destination in input {
+        distance += current_waypoint.distance_to(destination);
         current_waypoint = destination;
     }
     distance
@@ -111,17 +124,17 @@ mod tests {
 
     #[test]
     fn given_cases_part_one() {
-        assert_eq!("16", run(&String::from("obbvb")).part1);
-        assert_eq!("11", run(&String::from("roygbv")).part1);
-        assert_eq!("30", run(&String::from("vbgyor")).part1);
-        assert_eq!("35", run(&String::from("vvvvvv")).part1);
+        assert_eq!("16", run("obbvb").part1);
+        assert_eq!("11", run("roygbv").part1);
+        assert_eq!("30", run("vbgyor").part1);
+        assert_eq!("35", run("vvvvvv").part1);
     }
 
     #[test]
     fn given_cases_part_two() {
-        assert_eq!("32", run(&String::from("rybryb")).part2);
-        assert_eq!("33", run(&String::from("vrvbvg")).part2);
-        assert_eq!("55", run(&String::from("groovyyoyo")).part2);
-        assert_eq!("103", run(&String::from("roygbvroygbvroygbv")).part2);
+        assert_eq!("32", run("rybryb").part2);
+        assert_eq!("33", run("vrvbvg").part2);
+        assert_eq!("55", run("groovyyoyo").part2);
+        assert_eq!("103", run("roygbvroygbvroygbv").part2);
     }
 }
