@@ -62,6 +62,7 @@ fn run_day(day: u32, input: &[String]) {
         1 => days::day1::run(input),
         2 => days::day2::run(&input[0]),
         3 => days::day3::run(input),
+        4 => days::day4::run(input),
         _ => {
             eprintln!("Day {day} not implemented");
             exit(2);
