@@ -28,7 +28,7 @@ fn barcode_cost(barcode: &str) -> u64 {
 fn is_instructable(barcode: &str, instruction_size: usize) -> bool {
     let mut instruction_chars = vec!['?'; instruction_size];
 
-    for (index, character) in barcode.char_indices() {
+    for (index, character) in barcode.chars().enumerate() {
         if character == '?' {
             continue;
         }
