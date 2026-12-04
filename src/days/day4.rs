@@ -35,6 +35,12 @@ fn is_instructable(barcode: &str, instruction_size: usize) -> bool {
 
         let current_instruction_char = &mut instruction_chars[index % instruction_size];
 
+        match *current_instruction_char {
+            '?' => *current_instruction_char = character,
+            existing if existing == character => {},
+            _ => return false,
+        }
+
         if *current_instruction_char != character {
             if *current_instruction_char == '?' {
                 *current_instruction_char = character;
