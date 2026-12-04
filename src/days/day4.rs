@@ -40,15 +40,6 @@ fn is_instructable(barcode: &str, instruction_size: usize) -> bool {
             existing if existing == character => {},
             _ => return false,
         }
-
-        if *current_instruction_char != character {
-            if *current_instruction_char == '?' {
-                *current_instruction_char = character;
-                continue;
-            } else {
-                return false;
-            }
-        }
     }
     true
 }
