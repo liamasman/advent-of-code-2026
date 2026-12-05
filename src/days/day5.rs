@@ -44,7 +44,7 @@ fn part_two(input: &str) -> i64 {
     achieved_values.into_iter().sum()
 }
 
-fn find_all_values(achieved_values: &mut HashSet<i64>, operations: &Vec<Operation>, start_value: i64) {
+fn find_all_values(achieved_values: &mut HashSet<i64>, operations: &[Operation], start_value: i64) {
     for operation in operations.iter() {
         let next_value = apply_operation(*operation, start_value);
         if next_value > 9999 || achieved_values.contains(&next_value) {
