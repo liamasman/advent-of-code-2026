@@ -1,4 +1,4 @@
-use crate::days::day5::Operation::{BACKSPACE, DIVIDE, MULTIPLY, OCTAL, REPLACE, VALUE};
+use crate::days::day5::Operation::{Backspace, Divide, Multiply, Octal, Replace, Value};
 use crate::domain::day_result::DayResult;
 use std::collections::HashSet;
 
@@ -58,12 +58,12 @@ fn find_all_values(achieved_values: &mut HashSet<i64>, operations: &[Operation],
 
 fn apply_operation(operation: Operation, input: i64) -> i64 {
     match operation {
-        VALUE(v) => append(input, v),
-        MULTIPLY(v) => input * v,
-        DIVIDE(v) => input / v,
-        REPLACE(a, b) => replace(input, a, b),
-        OCTAL => octal(input),
-        BACKSPACE => backspace(input),
+        Value(v) => append(input, v),
+        Multiply(v) => input * v,
+        Divide(v) => input / v,
+        Replace(a, b) => replace(input, a, b),
+        Octal => octal(input),
+        Backspace => backspace(input),
     }
 }
 
@@ -102,29 +102,29 @@ fn convert_to_operation(input: &str) -> Operation {
     };
 
     if let Some(rest) = inner.strip_prefix('*') {
-        return MULTIPLY(rest.parse().unwrap());
+        return Multiply(rest.parse().unwrap());
     }
     if let Some(rest) = inner.strip_prefix('/') {
-        return DIVIDE(rest.parse().unwrap());
+        return Divide(rest.parse().unwrap());
     }
     match inner {
-        "oct" => OCTAL,
-        "bksp" => BACKSPACE,
+        "oct" => Octal,
+        "bksp" => Backspace,
         _ => match inner.split_once("->") {
-            None => VALUE(inner.parse().unwrap()),
-            Some((left, right)) => REPLACE(left.parse().unwrap(), right.parse().unwrap()),
+            None => Value(inner.parse().unwrap()),
+            Some((left, right)) => Replace(left.parse().unwrap(), right.parse().unwrap()),
         },
     }
 }
 
 #[derive(PartialEq, Debug, Clone, Copy)]
 enum Operation {
-    VALUE(i64),
-    MULTIPLY(i64),
-    DIVIDE(i64),
-    REPLACE(i64, i64),
-    OCTAL,
-    BACKSPACE,
+    Value(i64),
+    Multiply(i64),
+    Divide(i64),
+    Replace(i64, i64),
+    Octal,
+    Backspace,
 }
 
 #[cfg(test)]
@@ -133,12 +133,12 @@ mod tests {
 
     #[test]
     fn convert_to_operation_test() {
-        assert_eq!(convert_to_operation("[321]"), VALUE(321));
-        assert_eq!(convert_to_operation("[*91]"), MULTIPLY(91));
-        assert_eq!(convert_to_operation("[/7]"), DIVIDE(7));
-        assert_eq!(convert_to_operation("[oct]"), OCTAL);
-        assert_eq!(convert_to_operation("[bksp]"), BACKSPACE);
-        assert_eq!(convert_to_operation("[420->21]"), REPLACE(420, 21));
+        assert_eq!(convert_to_operation("[321]"), Value(321));
+        assert_eq!(convert_to_operation("[*91]"), Multiply(91));
+        assert_eq!(convert_to_operation("[/7]"), Divide(7));
+        assert_eq!(convert_to_operation("[oct]"), Octal);
+        assert_eq!(convert_to_operation("[bksp]"), Backspace);
+        assert_eq!(convert_to_operation("[420->21]"), Replace(420, 21));
     }
 
     #[test]
@@ -146,35 +146,35 @@ mod tests {
         assert_eq!(
             build_operations_from_input("[9] [*9] [/2] [1->9] [oct] [bksp]"),
             vec!(
-                VALUE(9),
-                MULTIPLY(9),
-                DIVIDE(2),
-                REPLACE(1, 9),
-                OCTAL,
-                BACKSPACE
+                Value(9),
+                Multiply(9),
+                Divide(2),
+                Replace(1, 9),
+                Octal,
+                Backspace
             )
         );
     }
 
     #[test]
     fn apply_operation_test() {
-        assert_eq!(apply_operation(VALUE(32), 0), 32);
-        assert_eq!(apply_operation(VALUE(782), 21), 21782);
-        assert_eq!(apply_operation(VALUE(0), 0), 0);
-        assert_eq!(apply_operation(VALUE(0), 2), 20);
+        assert_eq!(apply_operation(Value(32), 0), 32);
+        assert_eq!(apply_operation(Value(782), 21), 21782);
+        assert_eq!(apply_operation(Value(0), 0), 0);
+        assert_eq!(apply_operation(Value(0), 2), 20);
 
-        assert_eq!(apply_operation(MULTIPLY(2), 14), 28);
+        assert_eq!(apply_operation(Multiply(2), 14), 28);
 
-        assert_eq!(apply_operation(DIVIDE(3), 321), 107);
+        assert_eq!(apply_operation(Divide(3), 321), 107);
 
-        assert_eq!(apply_operation(OCTAL, 123), 173);
+        assert_eq!(apply_operation(Octal, 123), 173);
 
-        assert_eq!(apply_operation(BACKSPACE, 26), 2);
-        assert_eq!(apply_operation(BACKSPACE, 2), 0);
-        assert_eq!(apply_operation(BACKSPACE, 0), 0);
+        assert_eq!(apply_operation(Backspace, 26), 2);
+        assert_eq!(apply_operation(Backspace, 2), 0);
+        assert_eq!(apply_operation(Backspace, 0), 0);
 
-        assert_eq!(apply_operation(REPLACE(1, 8), 101), 808);
-        assert_eq!(apply_operation(REPLACE(0, 8), 0), 8);
+        assert_eq!(apply_operation(Replace(1, 8), 101), 808);
+        assert_eq!(apply_operation(Replace(0, 8), 0), 8);
     }
 
     #[test]
