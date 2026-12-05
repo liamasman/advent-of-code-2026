@@ -5,7 +5,7 @@ use crate::domain::day_result::DayResult;
 pub fn run(input: &str) -> DayResult {
     DayResult{
         part1: part_one(input).to_string(),
-        part2: String::from(""),
+        part2: part_two(input).to_string(),
     }
 }
 
@@ -33,6 +33,27 @@ fn calculate_result(a1: Operation, a2: Operation, a3: Operation) -> i64 {
     result = apply_operation(a2, result);
     result = apply_operation(a3, result);
     result
+}
+
+fn part_two(input: &str) -> i64 {
+    let actions = build_operations_from_input(input);
+    let mut achieved_values: HashSet<i64> = HashSet::new();
+
+    find_all_values(&mut achieved_values, &actions, 0);
+
+    achieved_values.into_iter().sum()
+}
+
+fn find_all_values(achieved_values: &mut HashSet<i64>, operations: &Vec<Operation>, start_value: i64) {
+    for operation in operations.iter() {
+        let next_value = apply_operation(*operation, start_value);
+        if next_value > 9999 || start_value == next_value || achieved_values.contains(&next_value) {
+            continue;
+        }
+
+        achieved_values.insert(next_value);
+        find_all_values(achieved_values, &operations, next_value);
+    }
 }
 
 fn apply_operation(operation: Operation, input: i64) -> i64 {
@@ -156,5 +177,10 @@ mod tests {
     #[test]
     fn part_one_given_case() {
         assert_eq!(part_one("[9] [*9] [/2] [1->9] [oct] [bksp]"), 4268);
+    }
+
+    #[test]
+    fn part_two_given_case() {
+        assert_eq!(part_two("[9] [*9] [/2] [1->9] [oct] [bksp]"), 35332647);
     }
 }
