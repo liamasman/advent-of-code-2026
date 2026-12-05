@@ -1,9 +1,9 @@
-use std::collections::HashSet;
-use crate::days::day5::Operation::{VALUE, REPLACE, BACKSPACE, DIVIDE, MULTIPLY, OCTAL};
+use crate::days::day5::Operation::{BACKSPACE, DIVIDE, MULTIPLY, OCTAL, REPLACE, VALUE};
 use crate::domain::day_result::DayResult;
+use std::collections::HashSet;
 
 pub fn run(input: &str) -> DayResult {
-    DayResult{
+    DayResult {
         part1: part_one(input).to_string(),
         part2: part_two(input).to_string(),
     }
@@ -77,16 +77,15 @@ fn append(prefix: i64, value: i64) -> i64 {
 }
 
 fn replace(input: i64, find: i64, replacement: i64) -> i64 {
-    input.to_string()
+    input
+        .to_string()
         .replace(find.to_string().as_str(), replacement.to_string().as_str())
         .parse()
         .unwrap()
 }
 
 fn octal(input: i64) -> i64 {
-    format!("{input:o}")
-        .parse()
-        .unwrap()
+    format!("{input:o}").parse().unwrap()
 }
 
 fn backspace(input: i64) -> i64 {
@@ -94,32 +93,27 @@ fn backspace(input: i64) -> i64 {
 }
 
 fn build_operations_from_input(input: &str) -> Vec<Operation> {
-    input.split(' ')
-        .map(convert_to_operation)
-        .collect()
+    input.split(' ').map(convert_to_operation).collect()
 }
 
 fn convert_to_operation(input: &str) -> Operation {
-    let input_bytes = input.as_bytes();
-    if input_bytes[0] as char != '[' || input_bytes[input_bytes.len() - 1] as char != ']' {
-        panic!("Failed to decode operation string {input}")
-    }
+    let Some(inner) = input.strip_prefix('[').and_then(|s| s.strip_suffix(']')) else {
+        panic!("Failed to decode operation string {input}");
+    };
 
-    match input_bytes[1] as char {
-        '*' => MULTIPLY(input[2..input.len()-1].parse().unwrap()),
-        '/' => DIVIDE(input[2..input.len()-1].parse().unwrap()),
-        'o' => OCTAL,
-        'b' => BACKSPACE,
-        _ => {
-            match input.find("->") {
-                None => VALUE(input[1..input.len()-1].parse().unwrap()),
-                Some(index) => {
-                    let a = input[1..index].parse().unwrap();
-                    let b = input[index+2..input.len()-1].parse().unwrap();
-                    REPLACE(a, b)
-                }
-            }
-        }
+    if let Some(rest) = inner.strip_prefix('*') {
+        return MULTIPLY(rest.parse().unwrap());
+    }
+    if let Some(rest) = inner.strip_prefix('/') {
+        return DIVIDE(rest.parse().unwrap());
+    }
+    match inner {
+        "oct" => OCTAL,
+        "bksp" => BACKSPACE,
+        _ => match inner.split_once("->") {
+            None => VALUE(inner.parse().unwrap()),
+            Some((left, right)) => REPLACE(left.parse().unwrap(), right.parse().unwrap()),
+        },
     }
 }
 
@@ -149,8 +143,17 @@ mod tests {
 
     #[test]
     fn convert_to_operations_test() {
-        assert_eq!(build_operations_from_input("[9] [*9] [/2] [1->9] [oct] [bksp]"),
-                   vec!(VALUE(9), MULTIPLY(9), DIVIDE(2), REPLACE(1, 9), OCTAL, BACKSPACE));
+        assert_eq!(
+            build_operations_from_input("[9] [*9] [/2] [1->9] [oct] [bksp]"),
+            vec!(
+                VALUE(9),
+                MULTIPLY(9),
+                DIVIDE(2),
+                REPLACE(1, 9),
+                OCTAL,
+                BACKSPACE
+            )
+        );
     }
 
     #[test]
