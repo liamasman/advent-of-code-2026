@@ -4,15 +4,78 @@ use crate::domain::day_result::DayResult;
 pub fn run(input: &[String]) -> DayResult {
     let grid = build_grid(input);
 
+    let part_one_result = part_one(&grid);
+    let (part_two_result_row, part_two_result_col) = part_two(&grid);
+
     DayResult {
-        part1: part_one(&grid),
-        part2: String::new(),
+        part1: part_one_result.to_string(),
+        part2: format!("{part_two_result_row},{part_two_result_col}"),
     }
 }
 
-fn part_one(grid: &Grid) -> String {
+fn part_one(grid: &Grid) -> u32 {
     let middle = grid.get_edge_length() / 2;
-    grid.get_light_at_index(&middle, &middle).unwrap().to_string()
+    *grid.get_light_at_index(&middle, &middle).unwrap()
+}
+
+fn part_two(grid: &Grid) -> (isize, isize) {
+    // Grid points
+    let (p1_row, p1_col) = grid.get_coordinates_of_light(&1).unwrap();
+    let (p2_row, p2_col) = grid.get_coordinates_of_light(&2).unwrap();
+    let (p3_row, p3_col) = grid.get_coordinates_of_light(&3).unwrap();
+
+    // Given points
+    let (q1_row, q1_col) = (47isize, 30isize);
+    let (q2_row, q2_col) = (29isize, 59isize);
+    let (q3_row, q3_col) = (56isize, 35isize);
+
+    // Edge vectors
+    let (u1_row, u1_col) = (*p2_row as isize - *p1_row as isize, *p2_col as isize - *p1_col as isize);
+    let (u2_row, u2_col) = (*p3_row as isize - *p1_row as isize, *p3_col as isize - *p1_col as isize);
+    let (v1_row, v1_col) = (q2_row - q1_row, q2_col - q1_col);
+    let (v2_row, v2_col) = (q3_row - q1_row, q3_col - q1_col);
+
+    const D4_MATRICES: [((isize, isize), (isize, isize)); 8] = [
+        ((1, 0), (0, 1)),   // Identity
+        ((0, -1), (1, 0)),  // 90 CCW
+        ((-1, 0), (0, -1)), // 180
+        ((0, 1), (-1, 0)),  // 270 CCW
+        ((-1, 0), (0, 1)),  // Flip row
+        ((1, 0), (0, -1)),  // Flip col
+        ((0, 1), (1, 0)),   // Main diagonal
+        ((0, -1), (-1, 0)), // Anti-diagonal
+    ];
+
+    let u1 = (u1_row, u1_col);
+    let u2 = (u2_row, u2_col);
+    let v1 = (v1_row, v1_col);
+    let v2 = (v2_row, v2_col);
+
+    let matrix_transform = D4_MATRICES
+        .into_iter()
+        .find(|&m| matrix_apply(m, u1) == v1 && matrix_apply(m, u2) == v2)
+        .unwrap_or_else(|| panic!("No D4 transform maps (({u1_row}, {u1_col}), ({u2_row}, {u2_col})) -> (({v1_row}, {v1_col}), ({v2_row}, {v2_col})); check point ordering or grid wrapping"));
+
+    // recover the translation
+    let translation = vector_subtract((q1_row, q1_col), matrix_apply(matrix_transform, (*p1_row as isize, *p1_col as isize)));
+
+    let (p2026_row, p2026_col) = grid.get_coordinates_of_light(&2026).unwrap();
+    vector_add(translation, matrix_apply(matrix_transform, (*p2026_row as isize, *p2026_col as isize)))
+}
+
+fn vector_subtract(a: (isize, isize), b: (isize, isize)) -> (isize, isize) {
+    (a.0 - b.0, a.1 - b.1)
+}
+
+fn vector_add(a: (isize, isize), b: (isize, isize)) -> (isize, isize) {
+    (a.0 + b.0, a.1 + b.1)
+}
+
+fn matrix_apply(matrix: ((isize, isize), (isize, isize)), vector: (isize, isize)) -> (isize, isize) {
+    (
+        matrix.0.0 * vector.0 + matrix.0.1 * vector.1,
+        matrix.1.0 * vector.0 + matrix.1.1 * vector.1
+    )
 }
 
 fn build_grid(input: &[String]) -> Grid {
@@ -167,17 +230,14 @@ impl Grid {
         self.light_index.insert(light, (row, column));
     }
 
-    fn get_light_by_id(&self, id: &u32) -> Option<&u32> {
-        self.light_index
-            .get(id)
-            .and_then(|(row, column)|
-                self.get_light_at_index(row, column))
-    }
-
     fn get_light_at_index(&self, row: &usize, column: &usize) -> Option<&u32> {
         self.lights
             .get(*row)
             .and_then(|grid_row| grid_row.get(*column))
+    }
+
+    fn get_coordinates_of_light(&self, id: &u32) -> Option<&(usize, usize)> {
+        self.light_index.get(id)
     }
 
     fn get_edge_length(&self) -> usize {
@@ -197,7 +257,7 @@ mod tests {
             vec![1, 6, 5],
             vec![3, 8, 7],
         ]);
-        assert_eq!(part_one(&input), "6")
+        assert_eq!(part_one(&input), 6)
     }
 
     #[test]
