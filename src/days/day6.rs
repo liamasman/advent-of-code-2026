@@ -1,4 +1,4 @@
-use std::collections::{HashMap};
+use std::collections::{HashMap, VecDeque};
 use crate::domain::day_result::DayResult;
 
 pub fn run(input: &[String]) -> DayResult {
@@ -11,14 +11,17 @@ pub fn run(input: &[String]) -> DayResult {
 fn part_one(input: &[String]) -> String {
     let grid = build_grid(input);
 
-    let corner_lights: Vec<&Light> = grid.iter()
+    let corner_lights: Vec<&Light> = grid
+        .iter()
         .filter(|light| light.num_connections() == 2)
         .collect();
 
     let distance_to_corners = calculate_distances_from_nodes(&grid, &corner_lights);
 
     for (id, distances) in distance_to_corners {
-        if distances.iter().all(|d| *d == distances[0]) {
+        if let Some(&first) = distances.first() &&
+            distances.iter().all(|&d| d == first)
+        {
             return id
         }
     }
@@ -26,36 +29,42 @@ fn part_one(input: &[String]) -> String {
     panic!("Could not find an id that was in the centre")
 }
 
-fn calculate_distances_from_nodes(grid: &Grid, start_nodes: &Vec<&Light>) -> HashMap<String, Vec<i32>> {
-    let mut result = HashMap::new();
+fn calculate_distances_from_nodes(
+    grid: &Grid,
+    start_nodes: &Vec<&Light>
+) -> HashMap<String, Vec<u32>> {
+    let mut result: HashMap<String, Vec<u32>> = HashMap::new();
 
     for node in start_nodes {
         let distances = calculate_distances_from_node(grid, node);
         for (id, distance) in distances {
-            result.entry(id)
-                .or_insert_with(|| Vec::new())
-                .push(distance);
+            result.entry(id).or_default().push(distance);
         }
     }
 
     result
 }
 
-fn calculate_distances_from_node(grid: &Grid, start_node: &Light) -> HashMap<String, i32> {
-    let mut to_visit = vec!((start_node.id.to_owned(), 0));
-    let mut distances = HashMap::new();
+fn calculate_distances_from_node(grid: &Grid, start_node: &Light) -> HashMap<String, u32> {
+    let mut to_visit = VecDeque::from([(start_node.id.as_str(), 0_u32)]);
+    let mut distances: HashMap<String, u32> = HashMap::new();
 
-    while let Some((next_node_id, next_distance)) = to_visit.pop() {
-        if let Some(current_distance) = distances.get(&next_node_id) && *current_distance <= next_distance {
+    while let Some((current_id, current_distance)) = to_visit.pop_front() {
+        if distances.contains_key(current_id) {
             continue;
         }
 
-        distances.insert(next_node_id.to_owned(), next_distance);
-        let next_node = grid.get_light(&next_node_id).unwrap();
-        next_node.connections.iter()
-            .for_each(|node|  {
-                to_visit.push((node.to_owned(), next_distance + 1));
-            });
+        distances.insert(current_id.to_owned(), current_distance);
+
+        let Some(node) = grid.get_light(current_id) else {
+            continue;
+        };
+
+        for neighbour_id in &node.connections {
+            if !distances.contains_key(neighbour_id.as_str()) {
+                to_visit.push_back((neighbour_id.as_str(), current_distance + 1));
+            }
+        }
     }
 
     distances
@@ -63,24 +72,23 @@ fn calculate_distances_from_node(grid: &Grid, start_node: &Light) -> HashMap<Str
 
 fn build_grid(input: &[String]) -> Grid {
 
-    let mut grid = Grid {
-        lights: HashMap::new()
-    };
+    let mut grid = Grid::new();
 
-    input.iter()
-        .map(|line: &String| parse_connection(line))
-        .for_each(|(id, connections)|
-            grid.add_connections(&id, &connections));
+    for line in input {
+        let (id, connections) = parse_connection(line);
+        grid.add_connections(&id, &connections);
+    }
 
     grid
 }
 
 fn parse_connection(input: &str) -> (String, Vec<String>) {
-    input.split_once('-')
-        .map(|(left, right)| (
-            String::from(left),
-            right.split(',').map(String::from).collect()))
-        .unwrap()
+    let (left, right) = input
+        .split_once('-')
+        .unwrap_or_else(|| panic!("Invalid connection format: '{input}'"));
+
+    let connections = right.split(',').map(str::to_owned).collect();
+    (left.to_owned(), connections)
 }
 
 struct Light {
@@ -99,15 +107,22 @@ struct Grid {
 }
 
 impl Grid {
+    fn new() -> Self {
+        Self {
+            lights: HashMap::new(),
+        }
+    }
+
     fn add_connections(&mut self, id: &str, connections: &[String]) {
         for connection in connections {
              self.lights
-                .entry(connection.to_owned())
+                .entry(connection.clone())
                 .or_insert_with(|| Light {
-                    id: connection.to_owned(),
+                    id: connection.clone(),
                     connections: Vec::new()
                 })
-                 .connections.push(id.to_owned());
+                 .connections
+                 .push(id.to_owned());
         }
 
         let light = self.lights
@@ -118,9 +133,7 @@ impl Grid {
         });
         light.connections.extend(connections.iter().cloned());
     }
-}
 
-impl Grid {
     fn get_light(&self, id: &str) -> Option<&Light> {
         self.lights.get(id)
     }
@@ -136,7 +149,7 @@ impl<'a> IntoIterator for &'a Grid {
 
     fn into_iter(self) -> Self::IntoIter {
         GridIntoIterator {
-            grid_iterator: self.lights.values().into_iter(),
+            grid_iterator: self.lights.values(),
         }
     }
 }
@@ -159,7 +172,7 @@ mod tests {
 
     #[test]
     fn given_case_part_one() {
-        assert_eq!(part_one(&vec!(
+        let input = &vec![
             String::from("7-8"),
             String::from("6-9,8"),
             String::from("1-4,6"),
@@ -167,12 +180,20 @@ mod tests {
             String::from("9-2,4"),
             String::from("3-1"),
             String::from("8-3"),
-        )), "6")
+        ];
+        assert_eq!(part_one(&input), "6")
     }
 
     #[test]
     fn parse_connection_test() {
-        assert_eq!(parse_connection("7-8"), (String::from("7"), vec!(String::from("8"))));
-        assert_eq!(parse_connection("6-9,8"), (String::from("6"), vec!(String::from("9"), String::from("8"))));
+        assert_eq!(parse_connection("7-8"),
+                   (String::from("7"), vec![String::from("8")])
+        );
+        assert_eq!(parse_connection("6-9,8"),
+                   (
+                       String::from("6"),
+                       vec![String::from("9"), String::from("8")]
+                   )
+        );
     }
 }
