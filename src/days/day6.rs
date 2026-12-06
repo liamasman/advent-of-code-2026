@@ -15,7 +15,7 @@ pub fn run(input: &[String]) -> DayResult {
 
 fn part_one(grid: &Grid) -> u32 {
     let middle = grid.get_edge_length() / 2;
-    *grid.get_light_at_index(&middle, &middle).unwrap()
+    *grid.get_light_at_index(middle, middle).unwrap()
 }
 
 fn part_two(grid: &Grid) -> (isize, isize) {
@@ -125,7 +125,7 @@ fn build_grid(input: &[String]) -> Grid {
             let Some(candidate_node) = lights.get(candidate_id) else {
                 panic!("Could not find Light description for {candidate_id}");
             };
-            candidate_node.id != *grid.get_light_at_index(&0, &1).unwrap()
+            candidate_node.id != *grid.get_light_at_index(0, 1).unwrap()
         })
         .and_then(|candidate_id| lights.get(candidate_id))
         .unwrap();
@@ -150,13 +150,13 @@ fn build_grid(input: &[String]) -> Grid {
     // Fill in remaining grid
     for row_index in 1..edge_length {
         for column_index in 1..edge_length {
-            let above_light = grid.get_light_at_index(&(row_index - 1), &column_index)
+            let above_light = grid.get_light_at_index(row_index - 1, column_index)
                 .and_then(|light_id| lights.get(light_id))
                 .unwrap();
-            let left_light = grid.get_light_at_index(&row_index, &(column_index - 1))
+            let left_light = grid.get_light_at_index(row_index, column_index - 1)
                 .and_then(|light_id| lights.get(light_id))
                 .unwrap();
-            let diagonal_light = grid.get_light_at_index(&(row_index - 1), &(column_index - 1))
+            let diagonal_light = grid.get_light_at_index(row_index - 1, column_index - 1)
                 .and_then(|light_id| lights.get(light_id))
                 .unwrap();
 
@@ -230,10 +230,10 @@ impl Grid {
         self.light_index.insert(light, (row, column));
     }
 
-    fn get_light_at_index(&self, row: &usize, column: &usize) -> Option<&u32> {
+    fn get_light_at_index(&self, row: usize, column: usize) -> Option<&u32> {
         self.lights
-            .get(*row)
-            .and_then(|grid_row| grid_row.get(*column))
+            .get(row)
+            .and_then(|grid_row| grid_row.get(column))
     }
 
     fn get_coordinates_of_light(&self, id: &u32) -> Option<&(usize, usize)> {
