@@ -39,28 +39,19 @@ impl Display for Coordinates {
 
 #[derive(PartialEq, Debug, Clone)]
 enum LocationInstruction {
-    EXACT(ExactInstruction),
-    RELATIVE(RelativeInstruction),
-    BETWEEN(BetweenInstruction)
-}
-
-#[derive(PartialEq, Debug, Clone)]
-struct ExactInstruction {
-    location_id: LocationId,
-    coordinates: Coordinates,
-}
-
-#[derive(PartialEq, Debug, Clone)]
-struct RelativeInstruction {
-    location_id: LocationId,
-    relative_to_id: LocationId,
-    relative_coordinates: Coordinates,
-}
-
-#[derive(PartialEq, Debug, Clone)]
-struct BetweenInstruction {
-    location_id: LocationId,
-    between_ids: (LocationId, LocationId),
+    EXACT {
+        location_id: LocationId,
+        coordinates: Coordinates,
+    },
+    RELATIVE {
+        location_id: LocationId,
+        relative_to_id: LocationId,
+        relative_coordinates: Coordinates,
+    },
+    BETWEEN {
+        location_id: LocationId,
+        between_ids: (LocationId, LocationId),
+    }
 }
 
 fn parse_instructions(input: &[String]) -> Vec<LocationInstruction> {
@@ -88,10 +79,10 @@ fn parse_exact_instruction(instruction: &str) -> LocationInstruction {
     let x = captures.get(2).unwrap().as_str().parse::<isize>().unwrap();
     let y = captures.get(3).unwrap().as_str().parse::<isize>().unwrap();
     let coordinates = Coordinates(x, y);
-    LocationInstruction::EXACT(ExactInstruction {
+    LocationInstruction::EXACT{
         location_id,
         coordinates
-    })
+    }
 }
 
 fn parse_relative_instruction(instruction: &str) -> LocationInstruction {
@@ -103,11 +94,11 @@ fn parse_relative_instruction(instruction: &str) -> LocationInstruction {
     let d_y = captures.get(3).unwrap().as_str().parse::<isize>().unwrap();
     let relative_coordinates = Coordinates(d_x, d_y);
     let relative_to_id = LocationId::from_str(captures.get(4).unwrap().as_str()).unwrap();
-    LocationInstruction::RELATIVE(RelativeInstruction{
+    LocationInstruction::RELATIVE{
         location_id,
         relative_to_id,
         relative_coordinates,
-    })
+    }
 }
 
 
@@ -120,10 +111,10 @@ fn parse_between_instruction(instruction: &str) -> LocationInstruction {
     let id_b = LocationId::from_str(captures.get(3).unwrap().as_str()).unwrap();
     let between_ids = (id_a, id_b);
 
-    LocationInstruction::BETWEEN(BetweenInstruction{
+    LocationInstruction::BETWEEN{
         location_id,
         between_ids,
-    })
+    }
 }
 
 fn part_one(instructions: &[LocationInstruction]) -> Coordinates {
@@ -141,27 +132,37 @@ fn part_one(instructions: &[LocationInstruction]) -> Coordinates {
         let instructions = instructions_index.get(location_id).unwrap();
         for instruction in instructions {
             match instruction {
-                LocationInstruction::EXACT(exact_instruction) => {
-                    known_locations.insert(location_id, exact_instruction.coordinates);
+                LocationInstruction::EXACT {
+                    location_id,
+                    coordinates,
+                } => {
+                    known_locations.insert(location_id, *coordinates);
                 }
-                LocationInstruction::RELATIVE(relative_instruction) => {
-                    if let Some(relative_to_location) = known_locations.get(&relative_instruction.relative_to_id) {
-                        let new_location = relative_to_location.apply_relative(&relative_instruction.relative_coordinates);
+                LocationInstruction::RELATIVE {
+                    location_id,
+                    relative_to_id,
+                    relative_coordinates,
+                } => {
+                    if let Some(relative_to_location) = known_locations.get(relative_to_id) {
+                        let new_location = relative_to_location.apply_relative(relative_coordinates);
                         known_locations.insert(location_id, new_location);
                     } else {
                         to_compute.push(location_id);
-                        to_compute.push(&relative_instruction.relative_to_id);
+                        to_compute.push(relative_to_id);
                     }
                 }
-                LocationInstruction::BETWEEN(between_instruction) => {
-                    if let Some(location_a) = known_locations.get(&between_instruction.between_ids.0) &&
-                        let Some(location_b) = known_locations.get(&between_instruction.between_ids.1) {
+                LocationInstruction::BETWEEN {
+                    location_id,
+                    between_ids: (between_id_0, between_id_1),
+                } => {
+                    if let Some(location_a) = known_locations.get(between_id_0) &&
+                        let Some(location_b) = known_locations.get(between_id_1) {
                         let new_location = Coordinates::midpoint(location_a, location_b);
                         known_locations.insert(location_id, new_location);
                     } else {
                         to_compute.push(location_id);
-                        to_compute.push(&between_instruction.between_ids.0);
-                        to_compute.push(&between_instruction.between_ids.1);
+                        to_compute.push(between_id_0);
+                        to_compute.push(between_id_1);
                     }
                 }
             }
@@ -183,9 +184,19 @@ fn build_instructions_index(instructions: &[LocationInstruction]) -> HashMap<&Lo
 
 fn get_location_id_from_instruction(instruction: &LocationInstruction) -> &LocationId {
     match instruction {
-        LocationInstruction::EXACT(exact_instruction) => &exact_instruction.location_id,
-        LocationInstruction::RELATIVE(relative_instruction) => &relative_instruction.location_id,
-        LocationInstruction::BETWEEN(between_instruction) => &between_instruction.location_id,
+        LocationInstruction::EXACT {
+            location_id,
+            coordinates: _
+        } => location_id,
+        LocationInstruction::RELATIVE {
+            location_id,
+            relative_to_id: _,
+            relative_coordinates: _
+        } => location_id,
+        LocationInstruction::BETWEEN {
+            location_id,
+            between_ids: _,
+        } => location_id,
     }
 }
 
@@ -198,72 +209,72 @@ mod tests {
     #[test]
     fn test_parse_exact_location() {
         let input = "ALAMO is at 10606,-13707";
-        let expected = LocationInstruction::EXACT(ExactInstruction{
+        let expected = LocationInstruction::EXACT {
             location_id: "ALAMO".to_owned(),
             coordinates: Coordinates(10606, -13707),
-        });
+        };
         assert_eq!(parse_exact_instruction(&input), expected);
     }
 
     #[test]
     fn test_parse_relative_location() {
         let input = "AMARILLO is +17,-161 from TIPPERARY";
-        let expected = LocationInstruction::RELATIVE(RelativeInstruction{
+        let expected = LocationInstruction::RELATIVE {
             location_id: "AMARILLO".to_owned(),
             relative_to_id: "TIPPERARY".to_owned(),
             relative_coordinates: Coordinates(17, -161),
-        });
+        };
         assert_eq!(parse_relative_instruction(&input), expected);
     }
 
     #[test]
     fn test_parse_between_location() {
         let input = "HOMER is between ROCK and HARDPLACE";
-        let expected = LocationInstruction::BETWEEN(BetweenInstruction{
+        let expected = LocationInstruction::BETWEEN {
             location_id: "HOMER".to_owned(),
             between_ids: ("ROCK".to_owned(), "HARDPLACE".to_owned()),
-        });
+        };
         assert_eq!(parse_between_instruction(&input), expected)
     }
 
     #[test]
     fn part_one_test() {
         let input = vec![
-            EXACT(ExactInstruction{
+            EXACT {
                 location_id: "A".to_string(),
                 coordinates: Coordinates(10606, 13707),
-            }),
-            RELATIVE(RelativeInstruction{
+            },
+            RELATIVE {
                 location_id: "B".to_string(),
                 relative_to_id: "A".to_string(),
                 relative_coordinates: Coordinates(17, -161),
-            }),
-            RELATIVE(RelativeInstruction{
+            },
+            RELATIVE {
                 location_id: "C".to_string(),
                 relative_to_id: "D".to_string(),
                 relative_coordinates: Coordinates(-91, 60),
-            }),
-            EXACT(ExactInstruction{
+            },
+            EXACT {
                 location_id: "E".to_string(),
                 coordinates: Coordinates(10379, 13888),
-            }),
-            RELATIVE(RelativeInstruction{
+            },
+            RELATIVE {
                 location_id: "G".to_string(),
                 relative_to_id: "H".to_string(),
                 relative_coordinates: Coordinates(0, 0),
-            }),
-            BETWEEN(BetweenInstruction{
+            },
+            BETWEEN {
                 location_id: "SHOVEL".to_string(),
                 between_ids: ("F".to_string(), "C".to_string()),
-            }),
-            EXACT(ExactInstruction{
+            },
+            EXACT {
                 location_id: "F".to_string(),
                 coordinates: Coordinates(9960, 13817),
-            }),
-            BETWEEN(BetweenInstruction{
+            },
+            BETWEEN {
                 location_id: "D".to_string(),
                 between_ids: ("E".to_string(), "B".to_string()),
-            })
+            }
         ];
         assert_eq!(part_one(&input), Coordinates(10185,13797))
     }
