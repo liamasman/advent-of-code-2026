@@ -1,18 +1,87 @@
 use crate::domain::day_result::DayResult;
 use regex::Regex;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::{Display, Formatter};
 use std::ops;
 use std::sync::LazyLock;
 use num::rational::Ratio;
+use num::{One, Signed, Zero};
 
 pub fn run(input: &[String]) -> DayResult {
     let instructions = parse_instructions(input);
-    let part_one_result = part_one(&instructions);
+    let (mut matrix, location_to_column) = build_location_matrix(&instructions);
+
+    let part_one_result = part_one(&mut matrix, &location_to_column);
+    let part_two_result = part_two(&mut matrix, &location_to_column);
     DayResult {
         part1: part_one_result.to_string(),
-        part2: "".to_owned(),
+        part2: part_two_result.to_string(),
     }
+}
+
+fn build_location_matrix(instructions: &Vec<LocationInstruction>) -> (Vec<Vec<Ratio<isize>>>, HashMap<&LocationId, usize>) {
+    let mut locations: HashSet<&LocationId> = HashSet::new();
+
+    for instruction in instructions {
+        match instruction {
+            LocationInstruction::Exact { location_id, .. } => {
+                locations.insert(location_id);
+            }
+            LocationInstruction::Relative { location_id, relative_to_id, .. } => {
+                locations.insert(location_id);
+                locations.insert(relative_to_id);
+            }
+            LocationInstruction::Between { location_id, between_ids } => {
+                locations.insert(location_id);
+                locations.insert(&(*between_ids).0);
+                locations.insert(&(*between_ids).1);
+            }
+        }
+    }
+
+    let mut location_to_column: HashMap<&LocationId, usize> = HashMap::new();
+    locations.iter().enumerate()
+        .for_each(|(i, &location_id)| {
+            location_to_column.insert(location_id, i);
+        });
+
+    let num_cols = locations.len() + 2;
+    let x_col = num_cols - 2;
+    let y_col = num_cols - 1;
+    let zero = Ratio::zero();
+    let one = Ratio::one();
+    let negative_one = Ratio::from_integer(-1);
+    let two = Ratio::from_integer(2);
+    let mut matrix = Vec::with_capacity(instructions.len());
+    for instruction in instructions {
+        let row = match instruction {
+            LocationInstruction::Exact { location_id, coordinates } => {
+                let mut row = vec![zero; num_cols];
+                row[location_to_column[location_id]] = one;
+                row[x_col] = coordinates.0;
+                row[y_col] = coordinates.1;
+                row
+            }
+            LocationInstruction::Relative { location_id, relative_to_id, relative_coordinates } => {
+                let mut row = vec![zero; num_cols];
+                row[location_to_column[location_id]] = one;
+                row[location_to_column[relative_to_id]] = negative_one;
+                row[x_col] = relative_coordinates.0;
+                row[y_col] = relative_coordinates.1;
+                row
+            }
+            LocationInstruction::Between { location_id, between_ids } => {
+                let mut row = vec![zero; num_cols];
+                row[location_to_column[location_id]] = two;
+                row[location_to_column[&(*between_ids).0]] = negative_one;
+                row[location_to_column[&(*between_ids).1]] = negative_one;
+                row
+            }
+        };
+        matrix.push(row);
+    }
+
+    (matrix, location_to_column)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -24,17 +93,6 @@ struct Coordinates(Ratio<isize>, Ratio<isize>);
 impl Coordinates {
     fn new<Num: Into<Ratio<isize>>>(a: Num, b: Num) -> Coordinates {
         Coordinates(a.into(), b.into())
-    }
-
-    fn midpoint(a: Coordinates, b: Coordinates) -> Coordinates {
-        Coordinates((a.0 + b.0) / 2, (a.1 + b.1) / 2)
-    }
-
-    fn apply_relative(&self, relative_coordinates: Coordinates) -> Coordinates {
-        Coordinates(
-            self.0 + relative_coordinates.0,
-            self.1 + relative_coordinates.1,
-        )
     }
 }
 
@@ -154,92 +212,79 @@ fn parse_between_instruction(instruction: &str) -> LocationInstruction {
     }
 }
 
-fn part_one(instructions: &[LocationInstruction]) -> Coordinates {
-    let instructions_index: HashMap<&LocationId, Vec<&LocationInstruction>> =
-        build_instructions_index(instructions);
+fn part_one(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) -> Coordinates {
+    solve(matrix, location_to_column, &LocationId("SHOVEL".to_string())).unwrap()
+}
 
-    let shovel = LocationId("SHOVEL".to_owned());
-    let mut to_compute = vec![&shovel];
-    let mut known_locations: HashMap<&LocationId, Coordinates> = HashMap::new();
+fn part_two(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) -> Coordinates {
+    solve(matrix, location_to_column, &LocationId("X".to_string())).unwrap()
+}
 
-    while let Some(location_id) = to_compute.pop() {
-        if known_locations.contains_key(location_id) {
+fn solve(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>, target_location: &LocationId) -> Option<Coordinates> {
+    let num_vars = location_to_column.len();
+    let target_col = *location_to_column.get(target_location).unwrap();
+    let rows = matrix.len();
+    let mut pivot_row = 0;
+    let mut pivot_col_to_row: Vec<Option<usize>> = vec![None; num_vars];
+
+    for col in 0..num_vars {
+        if pivot_row >= rows {
+            break;
+        }
+        // Find best non-zero pivo in col
+        let Some(best_r) = (pivot_row..rows)
+            .max_by(|&r1, &r2| matrix[r1][col].abs().cmp(&matrix[r2][col].abs()))
+        else {
+            continue;
+        };
+
+        if matrix[best_r][col].is_zero() {
             continue;
         }
 
-        let instructions = instructions_index.get(location_id).unwrap();
-        for instruction in instructions {
-            match instruction {
-                LocationInstruction::Exact {
-                    location_id,
-                    coordinates,
-                } => {
-                    known_locations.insert(location_id, *coordinates);
-                }
-                LocationInstruction::Relative {
-                    location_id,
-                    relative_to_id,
-                    relative_coordinates,
-                } => {
-                    if let Some(relative_to_location) = known_locations.get(relative_to_id) {
-                        let new_location =
-                            relative_to_location.apply_relative(*relative_coordinates);
-                        known_locations.insert(location_id, new_location);
-                    } else {
-                        to_compute.push(location_id);
-                        to_compute.push(relative_to_id);
-                    }
-                }
-                LocationInstruction::Between {
-                    location_id,
-                    between_ids: (between_id_0, between_id_1),
-                } => {
-                    if let Some(location_a) = known_locations.get(between_id_0)
-                        && let Some(location_b) = known_locations.get(between_id_1)
-                    {
-                        let new_location = Coordinates::midpoint(*location_a, *location_b);
-                        known_locations.insert(location_id, new_location);
-                    } else {
-                        to_compute.push(location_id);
-                        to_compute.push(between_id_0);
-                        to_compute.push(between_id_1);
+        matrix.swap(pivot_row, best_r);
+        let pivot_val = matrix[pivot_row][col];
+        for entry in &mut matrix[pivot_row][col..=(num_vars + 1)] {
+            *entry /= pivot_val;
+        }
+
+        for r in 0..rows {
+            if r != pivot_row {
+                let factor = matrix[r][col];
+                if !factor.is_zero() {
+                    for c in col..=(num_vars + 1) {
+                        let sub = factor * matrix[pivot_row][c];
+                        matrix[r][c] -= sub;
                     }
                 }
             }
         }
+
+        pivot_col_to_row[col] = Some(pivot_row);
+        pivot_row += 1;
     }
 
-    *known_locations.get(&shovel).unwrap()
-}
-
-fn build_instructions_index(
-    instructions: &[LocationInstruction],
-) -> HashMap<&LocationId, Vec<&LocationInstruction>> {
-    let mut result = HashMap::new();
-    for instruction in instructions.iter() {
-        result
-            .entry(get_location_id_from_instruction(instruction))
-            .or_insert_with(Vec::new)
-            .push(instruction)
+    // Check for inconsistent rows: [0, 0, ..., 0 | non_zero]
+    for row in matrix.iter() {
+        let all_zero = row[..num_vars].iter().all(|&v| v.is_zero());
+        let non_zero = row[num_vars..row.len()].iter().any(|&v| !v.is_zero());
+        if all_zero && non_zero {
+            return None;
+        }
     }
-    result
-}
 
-fn get_location_id_from_instruction(instruction: &LocationInstruction) -> &LocationId {
-    match instruction {
-        LocationInstruction::Exact {
-            location_id,
-            coordinates: _,
-        } => location_id,
-        LocationInstruction::Relative {
-            location_id,
-            relative_to_id: _,
-            relative_coordinates: _,
-        } => location_id,
-        LocationInstruction::Between {
-            location_id,
-            between_ids: _,
-        } => location_id,
+    // Check if target_col has a pivot and no non-zero entries in other columns of that row
+    let target_pivot_row = pivot_col_to_row[target_col]?;
+    let has_free_vars = (0..num_vars)
+        .filter(|&c| c != target_col)
+        .any(|c| !matrix[target_pivot_row][c].is_zero());
+
+    if has_free_vars {
+        None
+    } else {
+        let x = matrix[target_pivot_row][num_vars];
+        let y = matrix[target_pivot_row][num_vars + 1];
+        Some(Coordinates(x, y))
     }
 }
 
@@ -321,6 +366,7 @@ mod tests {
                 between_ids: (LocationId("E".to_string()), LocationId("B".to_string())),
             },
         ];
-        assert_eq!(part_one(&input), Coordinates::new(10185, 13797))
+        let (mut matrix, directory) = build_location_matrix(&input);
+        assert_eq!(part_one(&mut matrix, &directory), Coordinates::new(10185, 13797))
     }
 }
