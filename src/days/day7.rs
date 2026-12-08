@@ -2,7 +2,9 @@ use crate::domain::day_result::DayResult;
 use regex::Regex;
 use std::collections::HashMap;
 use std::fmt::{Display, Formatter};
+use std::ops;
 use std::sync::LazyLock;
+use num::rational::Ratio;
 
 pub fn run(input: &[String]) -> DayResult {
     let instructions = parse_instructions(input);
@@ -17,9 +19,13 @@ pub fn run(input: &[String]) -> DayResult {
 struct LocationId(String);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct Coordinates(isize, isize);
+struct Coordinates(Ratio<isize>, Ratio<isize>);
 
 impl Coordinates {
+    fn new<Num: Into<Ratio<isize>>>(a: Num, b: Num) -> Coordinates {
+        Coordinates(a.into(), b.into())
+    }
+
     fn midpoint(a: Coordinates, b: Coordinates) -> Coordinates {
         Coordinates((a.0 + b.0) / 2, (a.1 + b.1) / 2)
     }
@@ -35,6 +41,38 @@ impl Coordinates {
 impl Display for Coordinates {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         write!(f, "{},{}", self.0, self.1)
+    }
+}
+
+impl ops::Add<Coordinates> for Coordinates {
+    type Output = Self;
+
+    fn add (self, rhs: Coordinates) -> Self::Output {
+        Coordinates(self.0 + rhs.0, self.1 + rhs.1)
+    }
+}
+
+impl<Num> ops::Div<Num> for Coordinates
+where
+    Num: Into<Ratio<isize>>
+{
+    type Output = Self;
+
+    fn div(self, rhs: Num) -> Self::Output {
+        let divisor: Ratio<isize> = rhs.into();
+        Coordinates(self.0 / divisor, self.1 / divisor)
+    }
+}
+
+impl<Num> ops::Mul<Num> for Coordinates
+where
+    Num: Into<Ratio<isize>>
+{
+    type Output = Self;
+
+    fn mul(self, rhs: Num) -> Self::Output {
+        let multiplicand: Ratio<isize>= rhs.into();
+        Coordinates(self.0 * multiplicand, self.1 * multiplicand)
     }
 }
 
@@ -76,7 +114,7 @@ fn parse_exact_instruction(instruction: &str) -> LocationInstruction {
     let location_id = LocationId(captures.get(1).unwrap().as_str().to_owned());
     let x = captures.get(2).unwrap().as_str().parse::<isize>().unwrap();
     let y = captures.get(3).unwrap().as_str().parse::<isize>().unwrap();
-    let coordinates = Coordinates(x, y);
+    let coordinates = Coordinates::new(x, y);
     LocationInstruction::Exact {
         location_id,
         coordinates,
@@ -91,7 +129,7 @@ fn parse_relative_instruction(instruction: &str) -> LocationInstruction {
     let location_id = LocationId(captures.get(1).unwrap().as_str().to_owned());
     let d_x = captures.get(2).unwrap().as_str().parse::<isize>().unwrap();
     let d_y = captures.get(3).unwrap().as_str().parse::<isize>().unwrap();
-    let relative_coordinates = Coordinates(d_x, d_y);
+    let relative_coordinates = Coordinates::new(d_x, d_y);
     let relative_to_id = LocationId(captures.get(4).unwrap().as_str().to_owned());
     LocationInstruction::Relative {
         location_id,
@@ -215,7 +253,7 @@ mod tests {
         let input = "ALAMO is at 10606,-13707";
         let expected = LocationInstruction::Exact {
             location_id: LocationId("ALAMO".to_owned()),
-            coordinates: Coordinates(10606, -13707),
+            coordinates: Coordinates::new(10606, -13707),
         };
         assert_eq!(parse_exact_instruction(&input), expected);
     }
@@ -226,7 +264,7 @@ mod tests {
         let expected = LocationInstruction::Relative {
             location_id: LocationId("AMARILLO".to_owned()),
             relative_to_id: LocationId("TIPPERARY".to_owned()),
-            relative_coordinates: Coordinates(17, -161),
+            relative_coordinates: Coordinates::new(17, -161),
         };
         assert_eq!(parse_relative_instruction(&input), expected);
     }
@@ -249,26 +287,26 @@ mod tests {
         let input = vec![
             Exact {
                 location_id: LocationId("A".to_string()),
-                coordinates: Coordinates(10606, 13707),
+                coordinates: Coordinates::new(10606, 13707),
             },
             Relative {
                 location_id: LocationId("B".to_string()),
                 relative_to_id: LocationId("A".to_string()),
-                relative_coordinates: Coordinates(17, -161),
+                relative_coordinates: Coordinates::new(17, -161),
             },
             Relative {
                 location_id: LocationId("C".to_string()),
                 relative_to_id: LocationId("D".to_string()),
-                relative_coordinates: Coordinates(-91, 60),
+                relative_coordinates: Coordinates::new(-91, 60),
             },
             Exact {
                 location_id: LocationId("E".to_string()),
-                coordinates: Coordinates(10379, 13888),
+                coordinates: Coordinates::new(10379, 13888),
             },
             Relative {
                 location_id: LocationId("G".to_string()),
                 relative_to_id: LocationId("H".to_string()),
-                relative_coordinates: Coordinates(0, 0),
+                relative_coordinates: Coordinates::new(0, 0),
             },
             Between {
                 location_id: LocationId("SHOVEL".to_string()),
@@ -276,13 +314,13 @@ mod tests {
             },
             Exact {
                 location_id: LocationId("F".to_string()),
-                coordinates: Coordinates(9960, 13817),
+                coordinates: Coordinates::new(9960, 13817),
             },
             Between {
                 location_id: LocationId("D".to_string()),
                 between_ids: (LocationId("E".to_string()), LocationId("B".to_string())),
             },
         ];
-        assert_eq!(part_one(&input), Coordinates(10185, 13797))
+        assert_eq!(part_one(&input), Coordinates::new(10185, 13797))
     }
 }
