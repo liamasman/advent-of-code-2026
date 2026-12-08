@@ -12,8 +12,8 @@ pub fn run(input: &[String]) -> DayResult {
     let (mut matrix, location_to_column) = build_location_matrix(&instructions);
     reduce_matrix(&mut matrix, &location_to_column);
 
-    let part_one_result = part_one(&mut matrix, &location_to_column);
-    let part_two_result = part_two(&mut matrix, &location_to_column);
+    let part_one_result = part_one(&matrix, &location_to_column);
+    let part_two_result = part_two(&matrix, &location_to_column);
     DayResult {
         part1: part_one_result.to_string(),
         part2: part_two_result.to_string(),
@@ -213,11 +213,11 @@ fn parse_between_instruction(instruction: &str) -> LocationInstruction {
     }
 }
 
-fn part_one(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) -> Coordinates {
+fn part_one(matrix: &[Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) -> Coordinates {
     solve(matrix, location_to_column, &LocationId("SHOVEL".to_string())).unwrap()
 }
 
-fn part_two(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) -> Coordinates {
+fn part_two(matrix: &[Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) -> Coordinates {
     solve(matrix, location_to_column, &LocationId("X".to_string())).unwrap()
 }
 
