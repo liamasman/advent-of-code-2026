@@ -28,13 +28,9 @@ fn parse_input(input: &[String]) -> Input<'_> {
 }
 
 fn solve(seed: &str, start_index: usize, length: usize) -> String {
-    let mut result = String::new();
-
-    for i in 0..length {
-        result.push(resolve_letter(seed, start_index + i));
-    }
-
-    result
+    (start_index..start_index + length)
+        .map(|idx| resolve_letter(seed, idx))
+        .collect()
 }
 
 fn find_step_for_offset(offset: usize) -> usize {
@@ -56,11 +52,12 @@ fn resolve_letter(seed: &str, index: usize) -> char {
         current = 2 * n - (offset - prev_triangle);
     }
 
-    seed.chars().nth(current - 1).unwrap()
+    seed.as_bytes()[current - 1] as char
 }
 
 fn triangle_number(n: usize) -> usize {
-    (n * (n + 1)) / 2
+    let n = n as u128;
+    ((n * (n + 1)) / 2) as usize
 }
 
 #[cfg(test)]
