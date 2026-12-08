@@ -10,6 +10,7 @@ use num::{One, Signed, Zero};
 pub fn run(input: &[String]) -> DayResult {
     let instructions = parse_instructions(input);
     let (mut matrix, location_to_column) = build_location_matrix(&instructions);
+    reduce_matrix(&mut matrix, &location_to_column);
 
     let part_one_result = part_one(&mut matrix, &location_to_column);
     let part_two_result = part_two(&mut matrix, &location_to_column);
@@ -220,9 +221,8 @@ fn part_two(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&Loca
     solve(matrix, location_to_column, &LocationId("X".to_string())).unwrap()
 }
 
-fn solve(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>, target_location: &LocationId) -> Option<Coordinates> {
+fn reduce_matrix(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>) {
     let num_vars = location_to_column.len();
-    let target_col = *location_to_column.get(target_location).unwrap();
     let rows = matrix.len();
     let mut pivot_row = 0;
     let mut pivot_col_to_row: Vec<Option<usize>> = vec![None; num_vars];
@@ -269,12 +269,20 @@ fn solve(matrix: &mut [Vec<Ratio<isize>>], location_to_column: &HashMap<&Locatio
         let all_zero = row[..num_vars].iter().all(|&v| v.is_zero());
         let non_zero = row[num_vars..row.len()].iter().any(|&v| !v.is_zero());
         if all_zero && non_zero {
-            return None;
+            panic!("Inconsistent Rows");
         }
     }
+}
 
+fn solve(matrix: &[Vec<Ratio<isize>>], location_to_column: &HashMap<&LocationId, usize>, target_location: &LocationId) -> Option<Coordinates> {
+    let target_col = *location_to_column.get(target_location).unwrap();
+    let Some(target_pivot_row) = (0..matrix.len())
+        .max_by(|&r1, &r2| matrix[r1][target_col].abs().cmp(&matrix[r2][target_col].abs())) else {
+        return None;
+    };
+
+    let num_vars = location_to_column.len();
     // Check if target_col has a pivot and no non-zero entries in other columns of that row
-    let target_pivot_row = pivot_col_to_row[target_col]?;
     let has_free_vars = (0..num_vars)
         .filter(|&c| c != target_col)
         .any(|c| !matrix[target_pivot_row][c].is_zero());
