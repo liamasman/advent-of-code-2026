@@ -70,7 +70,6 @@ fn partially_solve(grid: &mut Grid) {
             if enterable_below { enterable_count += 1 };
             if enterable_left { enterable_count += 1 };
             if enterable_right { enterable_count += 1 };
-            let enterable_count = enterable_count;
 
             let resolved_cell: Option<Cell> = if enterable_count == 2 {
                 Some(resolve_cell(enterable_above, enterable_below, enterable_left, enterable_right))
@@ -92,9 +91,9 @@ fn partially_solve(grid: &mut Grid) {
                 work_done = true;
             }
         }
-        resolved_coordinates.iter().for_each(|coordinate| {
+        for coordinate in resolved_coordinates.iter() {
             damaged_cells.remove(&coordinate);
-        });
+        };
     }
 }
 
@@ -108,8 +107,7 @@ const TRACE_VARIANTS: [Cell; 6] = [
 ];
 
 fn fully_solve(grid: &mut Grid) {
-    let mut remaining: Vec<Coordinate> = find_damaged_cells(grid).into_iter().collect();
-    remaining.sort_by_key(|c| (c.row, c.column));
+    let remaining: Vec<Coordinate> = find_damaged_cells(grid).into_iter().collect();
     let mut dsu = init_disjoint_set(grid);
 
     let solved = solve_with_dsu(grid, &remaining, 0, &mut dsu);
@@ -138,10 +136,7 @@ fn solve_with_dsu(
             continue;
         }
 
-        let mut next_dsu = DisjointSet {
-            parent: dsu.parent.clone(),
-            rank: dsu.rank.clone(),
-        };
+        let mut next_dsu = dsu.clone();
         grid.set_cell(coord, candidate)
             .expect("coordinate out of bounds");
         let cell_idx = cell_index(grid, coord);
@@ -467,12 +462,12 @@ impl Grid {
 
 impl Debug for Grid {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        self.cells.iter().for_each(|row| {
-            row.iter().for_each(|cell| {
-                write!(f, "{cell}").unwrap();
-            });
-            f.write_char('\n').unwrap();
-        });
+        for row in self.cells.iter() {
+            for cell in row.iter() {
+                write!(f, "{cell}")?;
+            };
+            f.write_char('\n')?;
+        };
         Ok(())
     }
 }
@@ -567,6 +562,7 @@ impl Coordinate {
     }
 }
 
+#[derive(Clone)]
 struct DisjointSet {
     parent: Vec<usize>,
     rank: Vec<usize>,
@@ -607,7 +603,7 @@ impl DisjointSet {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]
