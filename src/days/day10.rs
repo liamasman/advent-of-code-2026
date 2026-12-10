@@ -1,18 +1,20 @@
 use std::collections::{HashMap, HashSet};
-use crate::days::day10::CellType::{Path, Shelter};
+use crate::days::day10::CellType::{Shelter};
 use crate::domain::day_result::DayResult;
 
 pub fn run(input: &[String]) -> DayResult {
     let maps = parse_maps(input);
 
-    let part_one_result = maps.iter()
-        .map(solve_map)
-        .fold(1, |acc, x| acc * x);
-
     DayResult {
-        part1: part_one_result.to_string(),
+        part1: part_one(&maps).to_string(),
         part2: "".to_owned(),
     }
+}
+
+fn part_one(maps: &Vec<Map>) -> u64 {
+    maps.iter()
+        .map(solve_map)
+        .fold(1, |acc, x| acc * x)
 }
 
 fn parse_maps(input: &[String]) -> Vec<Map> {
@@ -61,7 +63,7 @@ fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
 
         for neighbour in map.neighbours(candidate) {
             if let Some(cell_type) = map.cell_at(neighbour)
-                && cell_type == Path
+                && cell_type != CellType::Crystal
                 && !visited.contains(&neighbour) {
                 open_set.push(neighbour);
             }
@@ -81,6 +83,7 @@ fn find_shortest_distance(map: &Map, start: Coordinate, target: Coordinate) -> u
     let mut open_set: HashSet<Coordinate> = HashSet::new();
     let mut g_score: HashMap<Coordinate, u64> = HashMap::new();
 
+    open_set.insert(start);
     g_score.insert(start, 0);
 
     let mut f_score: HashMap<Coordinate, u64> = HashMap::new();
@@ -95,14 +98,17 @@ fn find_shortest_distance(map: &Map, start: Coordinate, target: Coordinate) -> u
         open_set.remove(&current);
 
         for neighbour in map.neighbours(current) {
+            if map.cell_at(neighbour) == Some(CellType::Crystal) {
+                continue;
+            }
             let tentative_g_score = g_score[&current] + 1;
-            let should_update = match g_score.get(&current) {
+            let should_update = match g_score.get(&neighbour) {
                 Some(current_g_score) => tentative_g_score < *current_g_score,
                 None => true,
             };
 
             if should_update {
-                g_score.insert(current, tentative_g_score);
+                g_score.insert(neighbour, tentative_g_score);
                 f_score.insert(neighbour, tentative_g_score + h(neighbour));
                 open_set.insert(neighbour);
             }
@@ -201,7 +207,7 @@ impl Coordinate {
 
 #[cfg(test)]
 mod tests {
-    use crate::days::day10::{parse_maps, solve_map};
+    use crate::days::day10::{parse_maps, part_one, solve_map};
 
     #[test]
     fn test_single_map_solve() {
@@ -217,5 +223,38 @@ mod tests {
         let grid = parse_maps(&input)[0].clone();
 
         assert_eq!(solve_map(&grid), 28);
+    }
+
+    #[test]
+    fn test_multi_map_solve() {
+        let input = vec![
+            "###################".to_owned(),
+            "#@#...#@....#@....#".to_owned(),
+            "#.#.#.#.###.#.#####".to_owned(),
+            "#...#.#.#.#.#.#...#".to_owned(),
+            "#.#####.#.#.#.#.#.#".to_owned(),
+            "#....S#...#S#...#S#".to_owned(),
+            "###################".to_owned(),
+            "".to_owned(),
+            "#########################".to_owned(),
+            "#@..#.#@....#@..#.#@....#".to_owned(),
+            "#.###.#.#####.#.#.#####.#".to_owned(),
+            "#.....#.#...#.#.#.#.#...#".to_owned(),
+            "#####.#.#.###.###.#.#.###".to_owned(),
+            "#....S#....S#....S#....S#".to_owned(),
+            "#########################".to_owned(),
+            "".to_owned(),
+            "#########################".to_owned(),
+            "#@..#...#@....#.#@......#".to_owned(),
+            "#.#.#.#.#.#####.#.#.#####".to_owned(),
+            "#.#...#.#.#.....#.#.....#".to_owned(),
+            "#.#######.#.###.#.#####.#".to_owned(),
+            "#...#...#.#...#.#.#...#.#".to_owned(),
+            "#.#.#.###.###.#.#.###.#.#".to_owned(),
+            "#.#....S#.....#S#...#..S#".to_owned(),
+            "#########################".to_owned(),
+        ];
+        let maps = parse_maps(&input);
+        assert_eq!(part_one(&maps), 48384);
     }
 }
