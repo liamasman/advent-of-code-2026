@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use crate::days::day10::CellType::Shelter;
+use crate::days::day10::CellType::{Path, Shelter};
 use crate::domain::day_result::DayResult;
 
 pub fn run(input: &[String]) -> DayResult {
@@ -60,7 +60,9 @@ fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
         }
 
         for neighbour in map.neighbours(candidate) {
-            if !visited.contains(&neighbour) {
+            if let Some(cell_type) = map.cell_at(neighbour)
+                && cell_type == Path
+                && !visited.contains(&neighbour) {
                 open_set.push(neighbour);
             }
         }
