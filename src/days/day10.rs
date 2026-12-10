@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use crate::days::day10::CellType::{Shelter};
+use std::hash::Hash;
+use crate::days::day10::CellType::{Crystal, Shelter};
+use crate::days::day10::Direction::{Down, Left, Right, Up};
 use crate::domain::day_result::DayResult;
 
 pub fn run(input: &[String]) -> DayResult {
@@ -13,7 +15,7 @@ pub fn run(input: &[String]) -> DayResult {
 
 fn part_one(maps: &Vec<Map>) -> u64 {
     maps.iter()
-        .map(solve_map)
+        .map(solve_map_part_one)
         .fold(1, |acc, x| acc * x)
 }
 
@@ -40,15 +42,58 @@ fn parse_line(input: &String) -> Vec<CellType> {
         .collect()
 }
 
-fn solve_map(map: &Map) -> u64 {
+fn solve_map_part_one(map: &Map) -> u64 {
     let robots = map.get_robots();
     let robot_to_shelter: HashMap<Coordinate, Coordinate> = robots.iter()
         .map(|&robot| (robot, find_shelter(map, robot)))
         .collect();
 
     robot_to_shelter.iter()
-        .map(|(&robot, &shelter)| find_shortest_distance(map, robot, shelter))
+        .map(|(&robot, &shelter)|
+            find_shortest_distance(
+                &robot,
+                &shelter,
+                |&coordinate| taxicab_distance(coordinate, shelter),
+                |&coordinate| map.neighbours(coordinate).iter()
+                    .filter(|&&coordinate| map.cell_at(coordinate) != Some(Crystal))
+                    .map(|&coordinate| Coordinate::from(coordinate))
+                    .collect()
+            )
+        )
         .sum()
+}
+
+enum Direction {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+fn solve_map_part_two(map: &Map) -> u64 {
+    let robots = map.get_robots();
+    let shelters: Vec<Coordinate> = robots.iter()
+        .map(|&robot| find_shelter(map, robot))
+        .collect();
+
+    find_shortest_distance(
+        &robots,
+        &shelters.clone(),
+        |coordinates| coordinates.iter().zip(shelters.iter()).map(|(&coordinate, &shelter)| taxicab_distance(coordinate, shelter)).max().expect("Could not generate heuristic"),
+        |&coordinates| {
+            let mut next_steps = Vec::new();
+
+            next_steps.push(move_coordinates(map, coordinates, Up));
+            next_steps.push(move_coordinates(map, coordinates, Down));
+            next_steps.push(move_coordinates(map, coordinates, Left));
+            next_steps.push(move_coordinates(map, coordinates, Right));
+            next_steps
+        },
+    )
+}
+
+fn move_coordinates(map: &Map, start_coordinates: &Vec<Coordinate>, direction: Direction) -> Vec<Coordinate> {
+    todo!()
 }
 
 fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
@@ -74,33 +119,42 @@ fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
     panic!("Could not find shelter");
 }
 
-fn find_shortest_distance(map: &Map, start: Coordinate, target: Coordinate) -> u64 {
+///
+///
+/// # Arguments
+///
+/// * `start`: Starting value for the search
+/// * `target`: Target value for the search
+/// * `h`: Admissible heuristic
+/// * `next_steps`: Provide the next possible values from the given value
+///
+/// returns: u64
+///
+/// # Examples
+///
+/// ```
+///
+/// ```
+fn find_shortest_distance<T: Eq + Hash + Clone, H: Fn(&T) -> u64, NS: Fn(&T) -> Vec<T>>(start: T, target: T, h: H, next_steps: NS) -> u64 {
     // A* Search
+    let mut open_set: HashSet<T> = HashSet::new();
+    let mut g_score: HashMap<T, u64> = HashMap::new();
 
-    // f(n) = g(n) + h(n)
+    open_set.insert(start.clone());
+    g_score.insert(start.clone(), 0);
 
-    let h = |coord| taxicab_distance(coord, target);
-    let mut open_set: HashSet<Coordinate> = HashSet::new();
-    let mut g_score: HashMap<Coordinate, u64> = HashMap::new();
-
-    open_set.insert(start);
-    g_score.insert(start, 0);
-
-    let mut f_score: HashMap<Coordinate, u64> = HashMap::new();
-    f_score.insert(start, h(start));
+    let mut f_score: HashMap<T, u64> = HashMap::new();
+    f_score.insert(start.clone(), h(&start));
 
     while !(&open_set).is_empty() {
-        let current = *open_set.iter().min_by(|a, b| f_score[a].cmp(&f_score[b])).unwrap();
+        let current = open_set.iter().min_by(|a, b| f_score[a].cmp(&f_score[b])).unwrap().clone();
         if current == target {
             return f_score[&current];
         }
 
         open_set.remove(&current);
 
-        for neighbour in map.neighbours(current) {
-            if map.cell_at(neighbour) == Some(CellType::Crystal) {
-                continue;
-            }
+        for neighbour in next_steps(&current) {
             let tentative_g_score = g_score[&current] + 1;
             let should_update = match g_score.get(&neighbour) {
                 Some(current_g_score) => tentative_g_score < *current_g_score,
@@ -108,8 +162,8 @@ fn find_shortest_distance(map: &Map, start: Coordinate, target: Coordinate) -> u
             };
 
             if should_update {
-                g_score.insert(neighbour, tentative_g_score);
-                f_score.insert(neighbour, tentative_g_score + h(neighbour));
+                g_score.insert(neighbour.clone(), tentative_g_score);
+                f_score.insert(neighbour.clone(), tentative_g_score + h(&neighbour));
                 open_set.insert(neighbour);
             }
         }
@@ -207,10 +261,10 @@ impl Coordinate {
 
 #[cfg(test)]
 mod tests {
-    use crate::days::day10::{parse_maps, part_one, solve_map};
+    use crate::days::day10::{parse_maps, part_one, solve_map_part_one};
 
     #[test]
-    fn test_single_map_solve() {
+    fn test_single_map_part_one_solve() {
         let input = vec![
 "###################".to_owned(),
 "#@#...#@....#@....#".to_owned(),
@@ -222,11 +276,11 @@ mod tests {
         ];
         let grid = parse_maps(&input)[0].clone();
 
-        assert_eq!(solve_map(&grid), 28);
+        assert_eq!(solve_map_part_one(&grid), 28);
     }
 
     #[test]
-    fn test_multi_map_solve() {
+    fn test_part_one_multi_map_solve() {
         let input = vec![
             "###################".to_owned(),
             "#@#...#@....#@....#".to_owned(),
@@ -256,5 +310,21 @@ mod tests {
         ];
         let maps = parse_maps(&input);
         assert_eq!(part_one(&maps), 48384);
+    }
+
+    #[test]
+    fn test_single_map_part_two_solve() {
+        let input = vec![
+            "###################".to_owned(),
+            "#@#...#@....#@....#".to_owned(),
+            "#.#.#.#.###.#.#####".to_owned(),
+            "#...#.#.#.#.#.#...#".to_owned(),
+            "#.#####.#.#.#.#.#.#".to_owned(),
+            "#....S#...#S#...#S#".to_owned(),
+            "###################".to_owned(),
+        ];
+        let grid = parse_maps(&input)[0].clone();
+
+        assert_eq!(solve_map_part_one(&grid), 28);
     }
 }
