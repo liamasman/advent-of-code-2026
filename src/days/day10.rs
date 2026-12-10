@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 use crate::days::day10::CellType::{Crystal, Shelter};
 use crate::days::day10::Direction::{Down, Left, Right, Up};
@@ -9,13 +10,19 @@ pub fn run(input: &[String]) -> DayResult {
 
     DayResult {
         part1: part_one(&maps).to_string(),
-        part2: "".to_owned(),
+        part2: part_two(&maps).to_string(),
     }
 }
 
 fn part_one(maps: &Vec<Map>) -> u64 {
     maps.iter()
         .map(solve_map_part_one)
+        .fold(1, |acc, x| acc * x)
+}
+
+fn part_two(maps: &Vec<Map>) -> u64 {
+    maps.iter()
+        .map(solve_map_part_two)
         .fold(1, |acc, x| acc * x)
 }
 
@@ -51,8 +58,8 @@ fn solve_map_part_one(map: &Map) -> u64 {
     robot_to_shelter.iter()
         .map(|(&robot, &shelter)|
             find_shortest_distance(
-                &robot,
-                &shelter,
+                robot,
+                shelter,
                 |&coordinate| taxicab_distance(coordinate, shelter),
                 |&coordinate| map.neighbours(coordinate).iter()
                     .filter(|&&coordinate| map.cell_at(coordinate) != Some(Crystal))
@@ -75,25 +82,53 @@ fn solve_map_part_two(map: &Map) -> u64 {
     let shelters: Vec<Coordinate> = robots.iter()
         .map(|&robot| find_shelter(map, robot))
         .collect();
+    let shelter_dists: Vec<HashMap<Coordinate, u64>> = shelters.iter()
+        .map(|&s| distances_from_shelter(map, s)).collect();
 
     find_shortest_distance(
-        &robots,
-        &shelters.clone(),
-        |coordinates| coordinates.iter().zip(shelters.iter()).map(|(&coordinate, &shelter)| taxicab_distance(coordinate, shelter)).max().expect("Could not generate heuristic"),
-        |&coordinates| {
+        robots,
+        shelters.clone(),
+        |coordinates| coordinates.iter()
+            .enumerate()
+            .filter_map(|(i, c)| shelter_dists[i].get(&c).copied())
+            .max()
+            .unwrap_or(0),
+        |coordinates| {
             let mut next_steps = Vec::new();
-
-            next_steps.push(move_coordinates(map, coordinates, Up));
-            next_steps.push(move_coordinates(map, coordinates, Down));
-            next_steps.push(move_coordinates(map, coordinates, Left));
-            next_steps.push(move_coordinates(map, coordinates, Right));
+            next_steps.push(move_coordinates(map, &coordinates, Up));
+            next_steps.push(move_coordinates(map, &coordinates, Down));
+            next_steps.push(move_coordinates(map, &coordinates, Left));
+            next_steps.push(move_coordinates(map, &coordinates, Right));
             next_steps
         },
     )
 }
 
-fn move_coordinates(map: &Map, start_coordinates: &Vec<Coordinate>, direction: Direction) -> Vec<Coordinate> {
-    todo!()
+fn move_coordinates(map: &Map, start_coordinates: &[Coordinate], direction: Direction) -> Vec<Coordinate> {
+    let num_rows = map.map.len();
+    let num_cols = map.map.first().map_or(0, Vec::len);
+
+    let max_row = num_rows - 1;
+    let max_col = num_cols - 1;
+
+    start_coordinates
+        .iter()
+        .copied()
+        .map(|coord| {
+            let next = match direction {
+                Up => Coordinate::new(coord.row.saturating_sub(1), coord.col),
+                Down => Coordinate::new((coord.row + 1).min(max_row), coord.col),
+                Left => Coordinate::new(coord.row, coord.col.saturating_sub(1)),
+                Right => Coordinate::new(coord.row, (coord.col + 1).min(max_col)),
+            };
+
+            if map.cell_at(next) == Some(Crystal) {
+                coord
+            } else {
+                next
+            }
+        })
+        .collect()
 }
 
 fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
@@ -119,6 +154,26 @@ fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
     panic!("Could not find shelter");
 }
 
+fn distances_from_shelter(map: &Map, shelter: Coordinate) -> HashMap<Coordinate, u64> {
+    let mut dist = HashMap::new();
+    let mut queue = VecDeque::new();
+
+    dist.insert(shelter, 0);
+    queue.push_back(shelter);
+
+    while let Some(coord) = queue.pop_front() {
+        let next_d = dist[&coord] + 1;
+        for neighbour in map.neighbours(coord) {
+            if map.cell_at(neighbour) != Some(Crystal) && !dist.contains_key(&neighbour) {
+                dist.insert(neighbour, next_d);
+                queue.push_back(neighbour);
+            }
+        }
+    }
+
+    dist
+}
+
 ///
 ///
 /// # Arguments
@@ -135,36 +190,51 @@ fn find_shelter(map: &Map, start_coordinate: Coordinate) -> Coordinate {
 /// ```
 ///
 /// ```
-fn find_shortest_distance<T: Eq + Hash + Clone, H: Fn(&T) -> u64, NS: Fn(&T) -> Vec<T>>(start: T, target: T, h: H, next_steps: NS) -> u64 {
-    // A* Search
-    let mut open_set: HashSet<T> = HashSet::new();
+fn find_shortest_distance<T, H, NS>(start: T, target: T, h: H, next_steps: NS) -> u64
+where
+    T: Eq + Hash + Clone,
+    H: Fn(&T) -> u64,
+    NS: Fn(&T) -> Vec<T>,
+{
+    let mut open_set = BinaryHeap::new();
     let mut g_score: HashMap<T, u64> = HashMap::new();
 
-    open_set.insert(start.clone());
+    let start_h = h(&start);
     g_score.insert(start.clone(), 0);
+    open_set.push(Reverse(SearchState {
+        f_score: start_h,
+        g_score: 0,
+        value: start,
+    }));
 
-    let mut f_score: HashMap<T, u64> = HashMap::new();
-    f_score.insert(start.clone(), h(&start));
-
-    while !(&open_set).is_empty() {
-        let current = open_set.iter().min_by(|a, b| f_score[a].cmp(&f_score[b])).unwrap().clone();
-        if current == target {
-            return f_score[&current];
+    while let Some(Reverse(current)) = open_set.pop() {
+        if current.value == target {
+            return current.g_score;
         }
 
-        open_set.remove(&current);
+        // Skip outdated heap entries when a shorter path was already recorded
+        if let Some(&best_g) = g_score.get(&current.value)
+            && current.g_score > best_g
+        {
+            continue;
+        }
 
-        for neighbour in next_steps(&current) {
-            let tentative_g_score = g_score[&current] + 1;
+        let tentative_g_score = current.g_score + 1;
+
+        for neighbour in next_steps(&current.value) {
             let should_update = match g_score.get(&neighbour) {
-                Some(current_g_score) => tentative_g_score < *current_g_score,
+                Some(&existing_g) => tentative_g_score < existing_g,
                 None => true,
             };
 
             if should_update {
                 g_score.insert(neighbour.clone(), tentative_g_score);
-                f_score.insert(neighbour.clone(), tentative_g_score + h(&neighbour));
-                open_set.insert(neighbour);
+                let f_score = tentative_g_score + h(&neighbour);
+                open_set.push(Reverse(SearchState {
+                    f_score,
+                    g_score: tentative_g_score,
+                    value: neighbour,
+                }));
             }
         }
     }
@@ -259,20 +329,41 @@ impl Coordinate {
     }
 }
 
+#[derive(Eq, PartialEq)]
+struct SearchState<T: Eq> {
+    f_score: u64,
+    g_score: u64,
+    value: T,
+}
+
+impl<T: Eq> Ord for SearchState<T> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.f_score
+            .cmp(&other.f_score)
+            .then_with(|| self.g_score.cmp(&other.g_score))
+    }
+}
+
+impl<T: Eq> PartialOrd for SearchState<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::days::day10::{parse_maps, part_one, solve_map_part_one};
+    use super::*;
 
     #[test]
     fn test_single_map_part_one_solve() {
         let input = vec![
-"###################".to_owned(),
-"#@#...#@....#@....#".to_owned(),
-"#.#.#.#.###.#.#####".to_owned(),
-"#...#.#.#.#.#.#...#".to_owned(),
-"#.#####.#.#.#.#.#.#".to_owned(),
-"#....S#...#S#...#S#".to_owned(),
-"###################".to_owned(),
+            "###################".to_owned(),
+            "#@#...#@....#@....#".to_owned(),
+            "#.#.#.#.###.#.#####".to_owned(),
+            "#...#.#.#.#.#.#...#".to_owned(),
+            "#.#####.#.#.#.#.#.#".to_owned(),
+            "#....S#...#S#...#S#".to_owned(),
+            "###################".to_owned(),
         ];
         let grid = parse_maps(&input)[0].clone();
 
@@ -325,6 +416,36 @@ mod tests {
         ];
         let grid = parse_maps(&input)[0].clone();
 
-        assert_eq!(solve_map_part_one(&grid), 28);
+        assert_eq!(solve_map_part_two(&grid), 21);
+
+
+        let input = vec![
+            "#########################".to_owned(),
+            "#@..#.#@....#@..#.#@....#".to_owned(),
+            "#.###.#.#####.#.#.#####.#".to_owned(),
+            "#.....#.#...#.#.#.#.#...#".to_owned(),
+            "#####.#.#.###.###.#.#.###".to_owned(),
+            "#....S#....S#....S#....S#".to_owned(),
+            "#########################".to_owned(),
+        ];
+        let grid = parse_maps(&input)[0].clone();
+
+        assert_eq!(solve_map_part_two(&grid), 16);
+
+
+        let input = vec![
+            "#########################".to_owned(),
+            "#@..#...#@....#.#@......#".to_owned(),
+            "#.#.#.#.#.#####.#.#.#####".to_owned(),
+            "#.#...#.#.#.....#.#.....#".to_owned(),
+            "#.#######.#.###.#.#####.#".to_owned(),
+            "#...#...#.#...#.#.#...#.#".to_owned(),
+            "#.#.#.###.###.#.#.###.#.#".to_owned(),
+            "#.#....S#.....#S#...#..S#".to_owned(),
+            "#########################".to_owned(),
+        ];
+        let grid = parse_maps(&input)[0].clone();
+
+        assert_eq!(solve_map_part_two(&grid), 34);
     }
 }
