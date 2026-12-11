@@ -1,5 +1,6 @@
 use std::cmp::{max, min};
 use std::ops::Neg;
+use std::str::FromStr;
 use crate::days::day11::Comparator::{GreaterThan, LessThan};
 use crate::domain::day_result::DayResult;
 
@@ -33,7 +34,7 @@ fn parse_instruction(input: &str) -> Instruction {
         Some((action, predicate)) => {
             build_instruction(
                 &action[6..],
-                Some(Comparator::from(predicate))
+                Some(predicate.parse().expect("Could not parse comparator"))
             )
         }
     }
@@ -64,7 +65,7 @@ fn build_instruction(action: &str, comparator: Option<Comparator>) -> Instructio
     }
 }
 
-fn part_one(instructions: &Vec<Instruction>) -> i64 {
+fn part_one(instructions: &[Instruction]) -> i64 {
     let mut acc = 2026;
     for instruction in instructions {
         acc = instruction.apply(acc);
@@ -72,22 +73,21 @@ fn part_one(instructions: &Vec<Instruction>) -> i64 {
     acc
 }
 
-fn part_two(instructions: &Vec<Instruction>) -> i64 {
+fn part_two(instructions: &[Instruction]) -> i64 {
     let mut acc = vec![(2026, 2026)];
 
     for instruction in instructions.iter().rev() {
         acc = acc.iter()
-            .map(|&range| instruction.apply_rev(range))
-            .flat_map(Vec::into_iter)
+            .flat_map(|&range| instruction.apply_rev(range))
             .collect();
 
         acc = merge_boundaries(&acc);
     }
 
-    count_values_in_ranges(acc)
+    count_values_in_ranges(&acc)
 }
 
-fn count_values_in_ranges(ranges: Vec<(i64, i64)>) -> i64 {
+fn count_values_in_ranges(ranges: &[(i64, i64)]) -> i64 {
     ranges.iter()
         .map(|(a, b)| { b - a + 1 })
         .sum()
@@ -119,46 +119,39 @@ impl Instruction {
     }
 
     fn apply_rev(&self, post_range: (i64, i64)) -> Vec<(i64, i64)> {
+        assert_range(post_range);
+
+        let shifted_raw = if self.negate_acc {
+            (self.delta - post_range.1, self.delta - post_range.0)
+        } else {
+            (post_range.0 - self.delta, post_range.1 - self.delta)
+        };
+        assert_range(shifted_raw);
+
         match (self.comparator, self.negate_acc) {
-            (None, false) => vec![(post_range.0 - self.delta, post_range.1 - self.delta)],
-            (None, true) => vec![(self.delta - post_range.1, self.delta - post_range.0)],
-            (Some(GreaterThan(boundary)), false) => self.reverse_greater_than_with_boundary_positive_acc(post_range, boundary),
-            (Some(LessThan(boundary)), false) => self.reverse_less_than_with_boundary_positive_acc(post_range, boundary),
-            (Some(GreaterThan(boundary)), true) => self.reverse_greater_than_with_boundary_negative_acc(post_range, boundary),
-            (Some(LessThan(boundary)), true) => self.reverse_less_than_with_boundary_negative_acc(post_range, boundary),
+            (None, false) => vec![shifted_raw],
+            (None, true) => vec![shifted_raw],
+
+            (Some(GreaterThan(boundary)), false) => Self::sort_and_filter_ranges(
+                Self::restrict_range_to_less_than_or_equal_to(post_range, boundary),
+                Self::restrict_range_to_greater_than(shifted_raw, boundary),
+            ),
+
+            (Some(GreaterThan(boundary)), true) => Self::sort_and_filter_ranges(
+                Self::restrict_range_to_less_than_or_equal_to(post_range, boundary),
+                Self::restrict_range_to_greater_than(shifted_raw, boundary),
+            ),
+
+            (Some(LessThan(boundary)), false) => Self::sort_and_filter_ranges(
+                Self::restrict_range_to_greater_than_or_equal_to(post_range, boundary),
+                Self::restrict_range_to_less_than(shifted_raw, boundary),
+            ),
+
+            (Some(LessThan(boundary)), true) => Self::sort_and_filter_ranges(
+                Self::restrict_range_to_greater_than_or_equal_to(post_range, boundary),
+                Self::restrict_range_to_less_than(shifted_raw, boundary),
+            ),
         }
-    }
-
-    fn reverse_greater_than_with_boundary_positive_acc(&self, post_range: (i64, i64), boundary: i64) -> Vec<(i64, i64)>{
-        assert_range(post_range);
-        let no_condition = Self::restrict_range_to_less_than_or_equal_to(post_range, boundary);
-        let shifted = Self::restrict_range_to_greater_than((post_range.0 - self.delta, post_range.1 - self.delta), boundary);
-
-        Self::sort_and_filter_ranges(no_condition, shifted)
-    }
-
-    fn reverse_greater_than_with_boundary_negative_acc(&self, post_range: (i64, i64), boundary: i64) -> Vec<(i64, i64)> {
-        assert_range(post_range);
-        let no_condition = Self::restrict_range_to_less_than_or_equal_to(post_range, boundary);
-        let shifted = Self::restrict_range_to_greater_than((self.delta - post_range.1, self.delta - post_range.0), boundary);
-
-        Self::sort_and_filter_ranges(no_condition, shifted)
-    }
-
-    fn reverse_less_than_with_boundary_positive_acc(&self, post_range: (i64, i64), boundary: i64) -> Vec<(i64, i64)> {
-        assert_range(post_range);
-        let no_condition = Self::restrict_range_to_greater_than_or_equal_to(post_range, boundary);
-        let shifted = Self::restrict_range_to_less_than((post_range.0 - self.delta, post_range.1 - self.delta), boundary);
-
-        Self::sort_and_filter_ranges(no_condition, shifted)
-    }
-
-    fn reverse_less_than_with_boundary_negative_acc(&self, post_range: (i64, i64), boundary: i64) -> Vec<(i64, i64)> {
-        assert_range(post_range);
-        let no_condition = Self::restrict_range_to_greater_than_or_equal_to(post_range, boundary);
-        let shifted = Self::restrict_range_to_less_than((self.delta - post_range.1, self.delta - post_range.0), boundary);
-
-        Self::sort_and_filter_ranges(no_condition, shifted)
     }
 
     fn restrict_range_to_less_than(range: (i64, i64), boundary: i64) -> Option<(i64, i64)> {
@@ -213,22 +206,26 @@ fn assert_range(range: (i64, i64)) {
 }
 
 fn merge_boundaries(boundaries: &[(i64, i64)]) -> Vec<(i64, i64)> {
-    let mut sorted: Vec<(i64, i64)> = boundaries.into();
-    sorted.sort_by(|first, second| first.0.cmp(&second.0));
+    if boundaries.is_empty() {
+        return Vec::new();
+    }
 
-    let mut index = 0;
-    while index + 1 < sorted.len() {
-        let first = sorted[index];
-        let second = sorted[index + 1];
+    let mut sorted = boundaries.to_vec();
+    sorted.sort_unstable_by_key(|range| range.0);
 
-        if first.1 >= second.0 - 1 {
-            sorted.remove(index + 1);
-            sorted[index] = (first.0, max(first.1, second.1));
+    let mut merged = Vec::with_capacity(sorted.len());
+    merged.push(sorted[0]);
+
+    for &(start, end) in &sorted[1..] {
+        let last = merged.last_mut().expect("merged is non-empty");
+        if last.1 >= start - 1 {
+            last.1 = last.1.max(end);
         } else {
-            index += 1;
+            merged.push((start, end));
         }
     }
-    sorted
+
+    merged
 }
 
 
@@ -238,11 +235,13 @@ enum Comparator {
     LessThan(i64),
 }
 
-impl Comparator {
-    fn from(val: &str) -> Comparator {
+impl FromStr for Comparator {
+    type Err = ();
+
+    fn from_str(val: &str) -> Result<Self, Self::Err> {
         match val.get(0..1) {
-            Some(">") => GreaterThan(val[2..].parse().expect("Could not parse value")),
-            Some("<") => LessThan(val[2..].parse().expect("Could not parse value")),
+            Some(">") => Ok(GreaterThan(val[2..].parse().expect("Could not parse value"))),
+            Some("<") => Ok(LessThan(val[2..].parse().expect("Could not parse value"))),
             _ => panic!("Could not parse val {}", val)
         }
     }
@@ -562,17 +561,6 @@ mod tests {
         let result = instruction.apply_rev((-5, 17));
         let expected = vec![(18, 31)];
         assert_eq!(result, expected)
-    }
-
-    #[test]
-    fn found_test_case_one() {
-        let instruction = Instruction {
-            delta: -1,
-            negate_acc: false,
-            comparator: Some(LessThan(2384)),
-        };
-        let result = instruction.apply_rev((2384, 2385));
-        let expected = vec![(2384, 2385)];
     }
 
     #[test]
